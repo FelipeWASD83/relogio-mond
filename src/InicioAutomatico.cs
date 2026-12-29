@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.Net;
+using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
 namespace RelogioMond;
@@ -9,6 +11,11 @@ public static class InicioAutomatico
 {
     const string Chave = @"Software\Microsoft\Windows\CurrentVersion\Run";
     const string Nome = "RelogioMond";
+    const string TaskName = "Desktop Glow - Relogio Mond";
+    // where the Task Manager writes that the person turned an entry off
+    const string ApprovedKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+    // the first call only repeats the saved choice when the app opens; a different value later is the person choosing
+    static bool? _last;
 
     static string? Comando()
     {
@@ -28,8 +35,16 @@ public static class InicioAutomatico
 
     public static void Aplicar(bool ligado)
     {
+        bool chosen = _last != null && _last != ligado;
+        _last = ligado;
         try
         {
+            ApplyToTask(Path.Combine(Caminhos.Raiz, "iniciar.pyw"), ligado, chosen);
+            if (chosen)
+            {
+                using var approved = Registry.CurrentUser.OpenSubKey(ApprovedKey, true);
+                approved?.DeleteValue(Nome, false);
+            }
             using var k = Registry.CurrentUser.CreateSubKey(Chave);
             if (!ligado)
             {
@@ -48,5 +63,31 @@ public static class InicioAutomatico
         {
             Log.Escrever("iniciar com o Windows: " + e.Message);
         }
+    }
+
+    /// <summary>
+    /// The Desktop Glow setup also opens the app at logon with a scheduled task, ahead of the Run queue, so the switch has
+    /// to rule it too. Turned off, not deleted: choosing "on" again brings the early start back. Only the task that opens
+    /// this copy is touched, and only the person's own choice turns it on.
+    /// </summary>
+    static void ApplyToTask(string target, bool on, bool chosen)
+    {
+        if (on && !chosen) return;
+        var type = Type.GetTypeFromProgID("Schedule.Service");
+        if (type == null) return;
+        dynamic service = Activator.CreateInstance(type)!;
+        try
+        {
+            dynamic task;
+            try
+            {
+                service.Connect();
+                task = service.GetFolder("\\").GetTask(TaskName);
+            }
+            catch (Exception e) when (e is IOException or COMException or UnauthorizedAccessException) { return; }
+            string xml = WebUtility.HtmlDecode((string)task.Xml);
+            if (xml.Contains(target, StringComparison.OrdinalIgnoreCase) && (bool)task.Enabled != on) task.Enabled = on;
+        }
+        finally { Marshal.FinalReleaseComObject(service); }
     }
 }

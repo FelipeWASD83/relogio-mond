@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.5.2 (29/12/2026)
+
+**Corrigido**
+
+- Desligar "iniciar com o Windows" não adiantava para quem instalou pelo Desktop Glow: o instalador também cria uma tarefa agendada que abre o relógio mais cedo, e ela continuava ligada. Agora a opção desliga e liga as duas coisas.
+- Ligar a opção de novo tira o bloqueio de quem tinha desativado o relógio no Gerenciador de Tarefas.
+
 ## 1.5.1 (04/11/2026)
 
 **Mudou**

@@ -39,7 +39,7 @@ atalho / Run do Windows ─► pythonw iniciar.pyw ─► dotnet app\RelogioMond
 | `src/Clima.cs` | Open-Meteo, a cada 15 min |
 | `src/Idioma.cs` | Textos pt/en, dias, meses, códigos de tempo do WMO |
 | `src/Atualizador.cs`, `JanelaAtualizacao.cs` | Procura e baixa a release, confere o SHA-256 (`digest` do GitHub) e deixa pronto para o `iniciar.pyw` |
-| `src/Bandeja.cs`, `InicioAutomatico.cs` | Menu da bandeja e a linha em `HKCU\...\Run` |
+| `src/Bandeja.cs`, `InicioAutomatico.cs` | Menu da bandeja; a linha em `HKCU\...\Run` e, desde a 1.5.2, a tarefa agendada "Desktop Glow - Relogio Mond" que o setup cria (desligada junto; ligada de novo só quando a pessoa escolhe, nunca ao abrir) |
 | `src/Testes.cs`, `Demo.cs` | Testes sem som e o áudio sintético (parecido com música) da captura e da medição, que passa pela mesma FFT e pelo mesmo ganho do áudio real |
 | `ferramentas/criar-atalho.ps1` | Atalho no Menu Iniciar (o projeto cria o próprio: o alvo é o `pythonw` do sistema) |
 | `ferramentas/publicar-versao.ps1` | Monta o pacote (com o app compilado, sem `src/` nem a Anurati) e cria a release. **Publicar é decisão do Felipe** |
