@@ -63,6 +63,8 @@ public sealed class JanelaRelogio : Window
         {
             Aplicar(_cfg);
             await _midia.Iniciar();
+            _pronto = true;
+            if (!_cfg.Visivel) return;
             _tRelogio.Start();
             _tMouse.Start();
             _tVigia.Start();
@@ -81,15 +83,44 @@ public sealed class JanelaRelogio : Window
 
     public void Aplicar(Config cfg)
     {
-        _cfg = cfg;
         Idioma.Definir(cfg.Idioma);
-        _m.AplicarEscala(cfg.Escala);
         _m.Barras.Quantidade = cfg.Barras;
-        _m.Opacity = cfg.Opacidade;
         _ultimoClima = DateTime.MinValue;
+        AplicarAparencia(cfg);
+    }
+
+    // O que muda enquanto alguém arrasta um controle: não busca clima nem mexe em nada fora da janela.
+    public void AplicarAparencia(Config cfg)
+    {
+        _cfg = cfg;
+        _m.AplicarEscala(cfg.Escala);
+        _m.Opacity = cfg.Opacidade;
+        if (!MostrarOuEsconder()) return;
         Tique();
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, Posicionar);
     }
+
+    // Escondido não gasta nada: sem relógio, sem captura de som, sem olhar o mouse. False quando está escondido.
+    bool MostrarOuEsconder()
+    {
+        if (!_cfg.Visivel)
+        {
+            foreach (var t in new[] { _tRelogio, _tMouse, _tVigia }) t.Stop();
+            DesligarBarras();
+            if (IsVisible) Hide();
+            return false;
+        }
+        if (IsVisible) return IsLoaded;
+        Show();
+        if (_pronto)
+        {
+            PrenderNaAreaDeTrabalho();
+            foreach (var t in new[] { _tRelogio, _tMouse, _tVigia }) t.Start();
+        }
+        return IsLoaded;
+    }
+
+    bool _pronto; // já passou pela primeira abertura
 
     void AoIniciarFonte(object? s, EventArgs e)
     {

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.0 (29/12/2026)
+
+**Novo**
+
+- Dá para esconder o relógio sem fechar o programa, pelo ícone perto do relógio do Windows. Escondido ele não gasta nada, e volta do mesmo jeito.
+- O Leme (central de controle) consegue mostrar e esconder o relógio e mudar 24 horas, clima, tamanho e opacidade. O caminho é local e só do seu usuário.
+
 ## 1.5.2 (29/12/2026)
 
 **Corrigido**

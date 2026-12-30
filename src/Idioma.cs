@@ -37,6 +37,7 @@ public static class Idioma
     {
         ["idioma"] = ("Idioma", "Language"),
         ["auto"] = ("Automático (Windows)", "Automatic (Windows)"),
+        ["mostrar"] = ("Mostrar o relógio", "Show the clock"),
         ["clima"] = ("Mostrar o clima", "Show the weather"),
         ["24h"] = ("Relógio de 24 horas", "24-hour clock"),
         ["iniciar"] = ("Iniciar com o Windows", "Start with Windows"),

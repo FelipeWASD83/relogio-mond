@@ -9,6 +9,8 @@ public sealed class Config
 {
     // Tamanho: 1.0 é o tamanho pensado para o ultrawide 3440x1440 a 125%.
     public double Escala { get; set; } = 1.0;
+    // Escondido, o programa continua na bandeja e não gasta nada.
+    public bool Visivel { get; set; } = true;
     // Onde fica o centro do relógio, em fração da altura da tela (0.5 = meio exato).
     public double Altura { get; set; } = 0.425;
     // "auto" segue o idioma do Windows; "pt" ou "en" fixam.
@@ -21,6 +23,8 @@ public sealed class Config
     public double Longitude { get; set; } = -43.94;
     public bool IniciarComWindows { get; set; } = true;
     public bool PausarEmTelaCheia { get; set; } = true;
+
+    public const double EscalaMinima = 0.4, EscalaMaxima = 3.0, OpacidadeMinima = 0.2;
 
     static readonly JsonSerializerOptions Opcoes = new()
     {
@@ -53,12 +57,14 @@ public sealed class Config
         return nova;
     }
 
+    public Config Copia() => (Config)MemberwiseClone();
+
     Config Normalizada()
     {
-        Escala = Math.Clamp(Escala, 0.4, 3.0);
+        Escala = Math.Clamp(Escala, EscalaMinima, EscalaMaxima);
         Altura = Math.Clamp(Altura, 0.15, 0.85);
         Barras = Math.Clamp(Barras, 8, 160);
-        Opacidade = Math.Clamp(Opacidade, 0.2, 1.0);
+        Opacidade = Math.Clamp(Opacidade, OpacidadeMinima, 1.0);
         if (Idioma != "pt" && Idioma != "en") Idioma = "auto";
         return this;
     }

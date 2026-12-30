@@ -35,6 +35,7 @@ public static class InicioAutomatico
 
     public static void Aplicar(bool ligado)
     {
+        if (App.Marca != "") return;
         bool chosen = _last != null && _last != ligado;
         _last = ligado;
         try

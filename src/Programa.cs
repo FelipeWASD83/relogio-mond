@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
@@ -40,7 +41,7 @@ public static class Programa
             return 0;
         }
 
-        using var unico = new Mutex(true, @"Local\RelogioMond", out bool primeiro);
+        using var unico = new Mutex(true, @"Local\" + App.Marca + "RelogioMond", out bool primeiro);
         if (!primeiro && !args.Contains("--medir")) return 0;
 
         var app = new App(args.Contains("--demo"), Arg("--medir"));
@@ -184,7 +185,7 @@ public sealed class App : Application
         }
 
         InicioAutomatico.Aplicar(_cfg.IniciarComWindows);
-        _janela.Show();
+        if (_cfg.Visivel) _janela.Show();
         // sinal de vida para o iniciar.pyw: a versão abriu (não precisa voltar para a anterior)
         try { Directory.CreateDirectory(Caminhos.Atualizacao); File.WriteAllText(Path.Combine(Caminhos.Atualizacao, "iniciou"), Atualizador.VersaoAtual()); }
         catch (Exception ex) { Log.Escrever("sinal de vida: " + ex.Message); }
@@ -195,9 +196,67 @@ public sealed class App : Application
         if (recado != null) _bandeja.Avisar(recado);
         VigiarConfig();
         OuvirPedidoDeSair();
+        _panel = new PanelPipe(Marca + PanelPipe.NameHere("RelogioMond"), () => PanelState(_cfg), Obey, f => Dispatcher.InvokeAsync(f).Task);
     }
 
-    public const string NomePedidoSair = @"Local\RelogioMond.Sair";
+    PanelPipe? _panel;
+    DispatcherTimer? _panelSave;
+
+    static double Part(double value, double min, double max) => Math.Round((value - min) / (max - min), 4);
+
+    // What Leme sees, and what it may change: contract in leme/docs/contrato-dos-apps.md
+    internal static JsonObject PanelState(Config c) => new()
+    {
+        ["visible"] = c.Visivel, ["h24"] = c.Formato24h, ["weather"] = c.Clima,
+        ["size"] = Part(c.Escala, Config.EscalaMinima, Config.EscalaMaxima), ["opacity"] = Part(c.Opacidade, Config.OpacidadeMinima, 1),
+    };
+
+    /// <summary>The settings with what was asked in them, or null when something in it makes no sense.</summary>
+    internal static Config? Asked(Config now, JsonObject o)
+    {
+        var c = now.Copia();
+        int known = 0;
+        foreach (var (key, value) in o)
+        {
+            if (key is "v" or "do") continue;
+            bool on = false;
+            double part = 0;
+            if (key is "visible" or "h24" or "weather" && !(value is JsonValue b && b.TryGetValue(out on))) return null;
+            if (key is "size" or "opacity" && !(value is JsonValue n && n.TryGetValue(out part) && part is >= 0 and <= 1)) return null;
+            known++;
+            switch (key)
+            {
+                case "visible": c.Visivel = on; break;
+                case "h24": c.Formato24h = on; break;
+                case "weather": c.Clima = on; break;
+                case "size": c.Escala = Config.EscalaMinima + part * (Config.EscalaMaxima - Config.EscalaMinima); break;
+                case "opacity": c.Opacidade = Config.OpacidadeMinima + part * (1 - Config.OpacidadeMinima); break;
+                default: known--; break;
+            }
+        }
+        return known > 0 ? c : null;
+    }
+
+    string Obey(JsonObject o)
+    {
+        if (PanelPipe.Text(o, "do") != "set") return "unknown";
+        if (Asked(_cfg, o) is not { } c) return "bad";
+        _cfg = c;
+        _janela?.AplicarAparencia(c);
+        // a hand that drags asks many times a second: the file is written once, when it stops
+        if (_panelSave == null)
+        {
+            _panelSave = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
+            _panelSave.Tick += (_, _) => { _panelSave.Stop(); Salvar(_cfg); };
+        }
+        _panelSave.Stop();
+        _panelSave.Start();
+        return "";
+    }
+
+    // vazia sempre, menos numa cópia de teste: ela abre ao lado da instalada e não mexe no "iniciar com o Windows"
+    public static readonly string Marca = Environment.GetEnvironmentVariable("RELOGIOMOND_MARK") ?? "";
+    public static readonly string NomePedidoSair = @"Local\" + Marca + "RelogioMond.Sair";
     EventWaitHandle? _pedidoSair;
     RegisteredWaitHandle? _esperaSair;
 
@@ -226,6 +285,7 @@ public sealed class App : Application
         InicioAutomatico.Aplicar(_cfg.IniciarComWindows);
         _janela?.Aplicar(_cfg);
         _bandeja?.Montar();
+        _panel?.Changed();
     }
 
     void Recarregar()
@@ -263,6 +323,8 @@ public sealed class App : Application
     void Sair(int codigo)
     {
         _codigoSaida = codigo;
+        _panel?.Dispose();
+        if (_panelSave?.IsEnabled == true) { _panelSave.Stop(); _cfg.Salvar(); }
         _esperaSair?.Unregister(null);
         _pedidoSair?.Dispose();
         _vigiaConfig?.Dispose();

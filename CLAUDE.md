@@ -40,6 +40,7 @@ atalho / Run do Windows ─► pythonw iniciar.pyw ─► dotnet app\RelogioMond
 | `src/Idioma.cs` | Textos pt/en, dias, meses, códigos de tempo do WMO |
 | `src/Atualizador.cs`, `JanelaAtualizacao.cs` | Procura e baixa a release, confere o SHA-256 (`digest` do GitHub) e deixa pronto para o `iniciar.pyw` |
 | `src/Bandeja.cs`, `InicioAutomatico.cs` | Menu da bandeja; a linha em `HKCU\...\Run` e, desde a 1.5.2, a tarefa agendada "Desktop Glow - Relogio Mond" que o setup cria (desligada junto; ligada de novo só quando a pessoa escolhe, nunca ao abrir) |
+| `src/PanelPipe.cs` | O canal local `RelogioMond.Panel.<sessão>` que o Leme usa para ler e mudar o relógio (1.6.0). O contrato está em `leme/docs/contrato-dos-apps.md`: mudar nome de campo quebra o bloco de lá |
 | `src/Testes.cs`, `Demo.cs` | Testes sem som e o áudio sintético (parecido com música) da captura e da medição, que passa pela mesma FFT e pelo mesmo ganho do áudio real |
 | `ferramentas/criar-atalho.ps1` | Atalho no Menu Iniciar (o projeto cria o próprio: o alvo é o `pythonw` do sistema) |
 | `ferramentas/publicar-versao.ps1` | Monta o pacote (com o app compilado, sem `src/` nem a Anurati) e cria a release. **Publicar é decisão do Felipe** |
@@ -151,6 +152,10 @@ atalho / Run do Windows ─► pythonw iniciar.pyw ─► dotnet app\RelogioMond
 ## Rodar, testar, conferir
 
 - Compilar: `dotnet publish src -c Release -o app` (ou só abrir pelo `iniciar.pyw`).
+- `RELOGIOMOND_MARK=<nome>` numa cópia em outra pasta (com o `versao.json` nela) abre um segundo relógio com nomes e dados
+  próprios, para testar sem tocar no instalado.
+- O teste do controle de mídia só mexe no player mudo dele: com música de alguém em primeiro lugar, ele é pulado (em
+  29/12/2026 ele pulou e pausou a música que estava tocando).
 - Testes (sem som; abrem um player mudo em outro processo): `dotnet app\RelogioMond.dll --testes`.
 - Foto sem janela: `dotnet app\RelogioMond.dll --captura saida.png [--idioma en] [--data "2026-11-03 18:42"] [--controles] [--sem-midia] [--pausado]`.
 - fps: `dotnet app\RelogioMond.dll --demo --medir 10` grava `dados\medicao.txt` (mediana, mínimo,

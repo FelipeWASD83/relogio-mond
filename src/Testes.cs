@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Pipes;
 using System.Linq;
 using System.Threading.Tasks;
 using Windows.Media;
@@ -24,6 +25,8 @@ public static class Testes
             Console.WriteLine($"{(ok ? "ok  " : "FALHOU")} {nome}: {detalhe}");
             if (!ok) falhas++;
         }
+
+        Panel(Conferir);
 
         // 1. espectro: um seno de 1 kHz tem de acender a faixa de 1 kHz e quase nada longe dela
         using (var a = new CapturaAudio())
@@ -145,6 +148,12 @@ public static class Testes
                 if (e.Titulo == TituloTeste && e.Capa != null && e.Duracao > TimeSpan.Zero && e.Tocando) break;
                 await Task.Delay(250);
             }
+            // alguém está ouvindo música e é ela que aparece: daqui para baixo o teste pula e pausa, e isso só no player dele
+            if (e.Titulo != TituloTeste)
+            {
+                Console.WriteLine("pulado controle de mídia: há outra música em primeiro lugar, e o teste não mexe nela");
+                return;
+            }
             conferir(e.Titulo == TituloTeste && e.Artista == "Relógio Mond", "título e artista", $"\"{e.Titulo}\" / \"{e.Artista}\"");
             conferir(e.Capa != null, "capa", e.Capa != null ? $"{e.Capa.PixelWidth}x{e.Capa.PixelHeight}" : "nenhuma");
             conferir(e.Duracao.TotalSeconds is > 29 and < 31, "duração", e.Duracao.ToString(@"m\:ss"));
@@ -156,6 +165,7 @@ public static class Testes
 
             // pulo na minutagem: o destino aparece na hora e a sessão do player confirma
             conferir(midia.Estado().PodeBuscar, "player aceita pulo na minutagem", "PodeBuscar=" + midia.Estado().PodeBuscar);
+            if (midia.Estado().Titulo != TituloTeste) return;
             midia.Buscar(TimeSpan.FromSeconds(20));
             var logo = midia.Estado().Posicao;
             conferir((logo - TimeSpan.FromSeconds(20)).Duration() < TimeSpan.FromSeconds(1), "destino do pulo na hora", $"{logo:m\\:ss\\.f} (esperado ~0:20)");
@@ -164,6 +174,7 @@ public static class Testes
             var depois = midia.Estado().Posicao;
             conferir((depois - TimeSpan.FromSeconds(21.5)).Duration() < TimeSpan.FromSeconds(2.5), "player pulou de verdade", $"{depois:m\\:ss\\.f} (esperado ~0:21)");
 
+            if (midia.Estado().Titulo != TituloTeste) return;
             midia.TocarPausar();
             bool tocando = true;
             for (int i = 0; i < 20 && tocando; i++) { await Task.Delay(200); await midia.Atualizar(); tocando = midia.Estado().Tocando; }
@@ -173,6 +184,55 @@ public static class Testes
         {
             try { filho.Kill(); } catch { }
         }
+    }
+
+    // o canal do Leme: num nome só do teste, sem tocar no relógio aberto
+    static void Panel(Action<bool, string, string> check)
+    {
+        var cfg = new Config { Escala = 1.7, Opacidade = 0.6 };
+        string name = "RelogioMond.Panel.Test." + Guid.NewGuid().ToString("N");
+        using var pipe = new PanelPipe(name, () => App.PanelState(cfg), o =>
+        {
+            if (PanelPipe.Text(o, "do") != "set") return "unknown";
+            if (App.Asked(cfg, o) is not { } c) return "bad";
+            cfg = c;
+            return "";
+        }, f => Task.Run(f));
+
+        (NamedPipeClientStream, StreamReader) Connect()
+        {
+            var s = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous);
+            s.Connect(3000);
+            return (s, new StreamReader(s));
+        }
+        string Ask(string line)
+        {
+            var (s, r) = Connect();
+            using (s) { s.Write(System.Text.Encoding.UTF8.GetBytes(line + "\n")); return r.ReadLine() ?? "(nada)"; }
+        }
+
+        var (watch, lines) = Connect();
+        watch.Write("{\"v\":1,\"do\":\"watch\"}\n"u8);
+        var first = lines.ReadLine() ?? "";
+        check(first == "{\"visible\":true,\"h24\":true,\"weather\":true,\"size\":0.5,\"opacity\":0.5,\"v\":1,\"ok\":true}", "canal: estado", first);
+        check(pipe.Watched, "canal: painel aberto", $"{pipe.Watched}");
+        var set = Ask("{\"v\":1,\"do\":\"set\",\"visible\":false,\"size\":0,\"someday\":1}");
+        check(set.Contains("\"visible\":false") && cfg.Escala == Config.EscalaMinima, "canal: pedido", set);
+        pipe.Changed();
+        var second = lines.ReadLineAsync();
+        check(second.Wait(3000) && second.Result!.Contains("\"visible\":false"), "canal: avisa quem está olhando", "chegou");
+        foreach (var (line, why) in new[] { ("{\"v\":1,\"do\":\"format c:\"}", "unknown"), ("{\"v\":2,\"do\":\"set\",\"h24\":true}", "unknown"), ("lixo", "bad"),
+            ("{\"v\":1,\"do\":\"set\",\"size\":7}", "bad"), ("{\"v\":1,\"do\":\"set\",\"visible\":\"sim\"}", "bad"), ("{\"v\":1,\"do\":\"set\"}", "bad") })
+        {
+            var got = Ask(line);
+            check(got.Contains($"\"why\":\"{why}\"") && cfg.Escala == Config.EscalaMinima, "canal: recusa", line);
+        }
+        string huge;
+        try { huge = Ask(new string('x', 200_000)); } catch (IOException) { huge = "(nada)"; }
+        check(huge == "(nada)", "canal: mensagem gigante", huge);
+        watch.Dispose();
+        System.Threading.Thread.Sleep(200);
+        check(!pipe.Watched && Ask("{\"v\":1,\"do\":\"watch\"}").Contains("ok"), "canal: painel fechado", "e continua atendendo");
     }
 
     // O processo filho do teste: toca um WAV mudo com título, artista e capa por até 40 s.

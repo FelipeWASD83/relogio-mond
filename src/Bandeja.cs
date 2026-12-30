@@ -56,6 +56,7 @@ public sealed class Bandeja : IDisposable
             idioma.DropDownItems.Add(item);
         }
         m.Items.Add(idioma);
+        m.Items.Add(Opcao(Idioma.T("mostrar"), c.Visivel, x => x.Visivel = !x.Visivel));
         m.Items.Add(Opcao(Idioma.T("clima"), c.Clima, x => x.Clima = !x.Clima));
         m.Items.Add(Opcao(Idioma.T("24h"), c.Formato24h, x => x.Formato24h = !x.Formato24h));
         m.Items.Add(Opcao(Idioma.T("iniciar"), c.IniciarComWindows, x => x.IniciarComWindows = !x.IniciarComWindows));
